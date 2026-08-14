@@ -50,8 +50,22 @@ const KEYS = {
     pattern: /^entra$/,
     hint: "'entra' to use the Entra SSO access token as the gateway Bearer (no gateway_token needed); requires entra_scope",
   },
-  mcp_servers: { pattern: /^\[.*\]$/, hint: "JSON array of {url, label, headers?, discover?}" },
-  inference_headers: { pattern: /^\{.*\}$/, hint: "JSON object of extra headers to attach to every model request" },
+  mcp_servers: {
+    pattern: /^\[.*\]$/,
+    hint: "JSON array of {url, label, headers?, discover?}",
+    validate: (v) => {
+      parseJsonValue(v, "mcp_servers", "array");
+      return [];
+    },
+  },
+  inference_headers: {
+    pattern: /^\{.*\}$/,
+    hint: "JSON object of extra headers to attach to every model request",
+    validate: (v) => {
+      parseJsonValue(v, "inference_headers", "object");
+      return [];
+    },
+  },
   bootstrap_url: { pattern: /^https:\/\//, hint: "HTTPS endpoint returning per-user config" },
   otlp_endpoint: { pattern: /^https:\/\//, hint: "OTLP/HTTP traces collector URL" },
   otlp_headers: { pattern: /./, hint: "comma-separated k=v pairs for the OTLP exporter" },
@@ -89,17 +103,25 @@ const KEYS = {
     pattern: /^\[.*\]$/s,
     hint: "JSON array of policy statements — see commands/access-policies.md; e.g. [{\"effect\":\"deny\",\"action\":\"addin.access\",\"resource\":{...}}]",
     validate: (v) => {
-      let arr;
-      try {
-        arr = JSON.parse(v);
-      } catch (e) {
-        throw new Error(`access_policies is not valid JSON: ${e.message}`);
-      }
-      if (!Array.isArray(arr)) return ["expected a JSON array of statements"];
+      const arr = parseJsonValue(v, "access_policies", "array");
       return arr.flatMap((st, i) => validateStatement(st, `statement[${i}]`));
     },
   },
 };
+
+function parseJsonValue(value, key, expectedType) {
+  let parsed;
+  try {
+    parsed = JSON.parse(value);
+  } catch (e) {
+    throw new Error(`${key} is not valid JSON: ${e.message}`);
+  }
+  const valid = expectedType === "array"
+    ? Array.isArray(parsed)
+    : typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+  if (!valid) throw new Error(`${key} must be a JSON ${expectedType}`);
+  return parsed;
+}
 
 // Structural check for one access_policies statement. Warn-only: the add-in itself
 // skips and reports malformed statements rather than failing, so this catches typos
